@@ -4,29 +4,57 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:tob/weather_service.dart';
 
+import 'app_texts.dart';
 import 'services/date_text_formatter.dart';
 import 'services/location_service.dart';
 
 void main() {
-  runApp(const WeatherForecastApp());
+  WidgetsFlutterBinding.ensureInitialized();
+  final systemLocale = WidgetsBinding.instance.platformDispatcher.locale;
+  runApp(
+    WeatherForecastApp(initialLanguage: AppLanguage.fromLocale(systemLocale)),
+  );
 }
 
-class WeatherForecastApp extends StatelessWidget {
-  const WeatherForecastApp({super.key});
+class WeatherForecastApp extends StatefulWidget {
+  final AppLanguage initialLanguage;
+
+  const WeatherForecastApp({super.key, required this.initialLanguage});
+
+  @override
+  State<WeatherForecastApp> createState() => _WeatherForecastAppState();
+}
+
+class _WeatherForecastAppState extends State<WeatherForecastApp> {
+  late AppLanguage _language = widget.initialLanguage;
+
+  void _changeLanguage(AppLanguage language) {
+    setState(() => _language = language);
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Weather Forecast',
+      title: AppTexts.of(_language).appTitle,
       theme: ThemeData(primarySwatch: Colors.blue, useMaterial3: true),
-      home: const WeatherForecastScreen(),
+      home: WeatherForecastScreen(
+        language: _language,
+        onLanguageChanged: _changeLanguage,
+      ),
       debugShowCheckedModeBanner: false,
     );
   }
 }
 
 class WeatherForecastScreen extends StatefulWidget {
-  const WeatherForecastScreen({super.key});
+  final AppLanguage language;
+  final ValueChanged<AppLanguage> onLanguageChanged;
+
+  const WeatherForecastScreen({
+    super.key,
+    required this.language,
+    required this.onLanguageChanged,
+  });
 
   @override
   State<WeatherForecastScreen> createState() => _WeatherForecastScreenState();
@@ -53,7 +81,9 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
   bool _isLoadingCities = false;
   bool _isFetchingWeather = false;
 
-  String _displayDate = '';
+  DateTime? _displayDate;
+
+  AppTexts get _texts => AppTexts.of(widget.language);
 
   @override
   void initState() {
@@ -67,6 +97,19 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
     super.dispose();
   }
 
+  void _changeLanguage(AppLanguage language) {
+    if (language == widget.language) return;
+
+    // Uma data incompleta não tem como ser convertida para o outro formato.
+    final typedDate = _texts.parseDate(_dateController.text);
+    _dateController.text = typedDate == null
+        ? ''
+        : AppTexts.of(language).formatDate(typedDate);
+
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    widget.onLanguageChanged(language);
+  }
+
   Future<void> _loadCountries() async {
     try {
       final countries = await _locationService.getCountries();
@@ -78,7 +121,7 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
       setState(() {
         _isLoadingCountries = false;
       });
-      _showErrorSnackBar('Error loading countries.');
+      _showErrorSnackBar(_texts.errorLoadingCountries);
     }
   }
 
@@ -100,7 +143,7 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
       setState(() {
         _isLoadingStates = false;
       });
-      _showErrorSnackBar('Error loading states.');
+      _showErrorSnackBar(_texts.errorLoadingStates);
     }
   }
 
@@ -123,7 +166,7 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
       setState(() {
         _isLoadingCities = false;
       });
-      _showErrorSnackBar('Error loading cities.');
+      _showErrorSnackBar(_texts.errorLoadingCities);
     }
   }
 
@@ -144,7 +187,7 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
         margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
         elevation: 4.0,
         action: SnackBarAction(
-          label: 'CLOSE',
+          label: _texts.close,
           textColor: Colors.white,
           onPressed: () {
             ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -156,41 +199,27 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
 
   Future<void> _getWeatherProbability() async {
     if (_selectedCity == null) {
-      _showErrorSnackBar('Please select a Country, State, and City.');
+      _showErrorSnackBar(_texts.selectLocation);
       return;
     }
 
-    String dateStringToProcess;
-    final now = DateTime.now();
+    var date = DateTime.now();
 
     if (_dateController.text.isNotEmpty) {
-      if (!RegExp(r'^\d{4}/\d{2}/\d{2}$').hasMatch(_dateController.text)) {
-        _showErrorSnackBar('Invalid date format. Use YYYY/MM/DD.');
+      if (!_texts.hasDateFormat(_dateController.text)) {
+        _showErrorSnackBar(_texts.invalidDateFormat);
         return;
       }
-      try {
-        final parts = _dateController.text.split('/');
-        final year = int.parse(parts[0]);
-        final month = int.parse(parts[1]);
-        final day = int.parse(parts[2]);
-        final date = DateTime(year, month, day);
-        if (date.day != day || date.month != month || date.year != year) {
-          throw const FormatException('Date does not exist on the calendar.');
-        }
-        dateStringToProcess = _dateController.text;
-      } catch (e) {
-        _showErrorSnackBar(
-          'Invalid date. Please check the day, month, and year.',
-        );
+      final typedDate = _texts.parseDate(_dateController.text);
+      if (typedDate == null) {
+        _showErrorSnackBar(_texts.invalidDate);
         return;
       }
-    } else {
-      dateStringToProcess =
-          "${now.year}/${now.month.toString().padLeft(2, '0')}/${now.day.toString().padLeft(2, '0')}";
+      date = typedDate;
     }
 
     setState(() {
-      _displayDate = dateStringToProcess;
+      _displayDate = date;
       _isFetchingWeather = true;
     });
 
@@ -199,13 +228,16 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
         _selectedCity!,
       );
       if (coordinates == null) {
-        _showErrorSnackBar('Could not find coordinates for $_selectedCity.');
+        _showErrorSnackBar('${_texts.coordinatesNotFound} $_selectedCity.');
         setState(() => _isFetchingWeather = false);
         return;
       }
 
-      final dateParts = dateStringToProcess.split('/');
-      final formattedDate = '${dateParts[0]}${dateParts[1]}${dateParts[2]}';
+      // A API espera YYYYMMDD, independente do idioma da tela.
+      final formattedDate =
+          '${date.year.toString().padLeft(4, '0')}'
+          '${date.month.toString().padLeft(2, '0')}'
+          '${date.day.toString().padLeft(2, '0')}';
 
       final weatherData = await _weatherService.getWeatherProbability(
         latitude: coordinates['lat']!,
@@ -217,7 +249,7 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
         _weatherProbabilityData = weatherData;
       });
     } catch (e) {
-      _showErrorSnackBar('Error fetching forecast: ${e.toString()}');
+      _showErrorSnackBar('${_texts.errorFetchingForecast} ${e.toString()}');
     } finally {
       setState(() {
         _isFetchingWeather = false;
@@ -245,9 +277,9 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
                 size: 50,
               ),
               const SizedBox(height: 16),
-              const Text(
-                'About the Data',
-                style: TextStyle(
+              Text(
+                _texts.aboutTitle,
+                style: const TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
                   color: Color(0xFF2C3E50),
@@ -261,17 +293,14 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
                     color: Color(0xFF34495E),
                     height: 1.5,
                   ),
-                  children: const [
+                  children: [
+                    TextSpan(text: _texts.aboutIntro),
                     TextSpan(
-                      text:
-                          'Predictions are generated based on historical data from ',
+                      text: _texts.aboutPeriod,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    TextSpan(
-                      text: '2013 to 2024',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    TextSpan(text: ', provided by '),
-                    TextSpan(
+                    TextSpan(text: _texts.aboutProvidedBy),
+                    const TextSpan(
                       text: 'NASA POWER.',
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
@@ -295,9 +324,12 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
                   ),
                   elevation: 2,
                 ),
-                child: const Text(
-                  'GOT IT',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                child: Text(
+                  _texts.gotIt,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
                 ),
                 onPressed: () {
                   Navigator.of(context).pop();
@@ -324,22 +356,18 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
         ),
         child: SingleChildScrollView(
           child: Padding(
-            padding: const EdgeInsets.only(
-              top: 80,
-              left: 20,
-              right: 20,
-              bottom: 40,
-            ),
+            padding: const EdgeInsets.only(left: 20, right: 20, bottom: 40),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                SizedBox(height: 80, child: _buildLanguageToggle()),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        "Weather\nForecast",
-                        style: TextStyle(
+                        _texts.screenTitle,
+                        style: const TextStyle(
                           fontSize: 36,
                           fontWeight: FontWeight.w700,
                           color: Color(0xFF2C3E50),
@@ -363,7 +391,8 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
                 ),
                 const SizedBox(height: 30),
                 _buildDropdown<Map<String, String>>(
-                  hint: "Country",
+                  hint: _texts.country,
+                  hintIcon: Icons.public_rounded,
                   value: _selectedCountry,
                   items: _countries,
                   onChanged: (value) {
@@ -379,7 +408,8 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
                 ),
                 const SizedBox(height: 15),
                 _buildDropdown<Map<String, String>>(
-                  hint: "State",
+                  hint: _texts.state,
+                  hintIcon: Icons.location_on_rounded,
                   value: _selectedState,
                   items: _states,
                   onChanged: _selectedCountry == null
@@ -400,7 +430,8 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
                 ),
                 const SizedBox(height: 15),
                 _buildDropdown<String>(
-                  hint: "City",
+                  hint: _texts.city,
+                  hintIcon: Icons.location_city_rounded,
                   value: _selectedCity,
                   items: _cities,
                   onChanged: _selectedState == null
@@ -416,7 +447,7 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
                       DropdownMenuItem(value: item, child: Text(item)),
                 ),
                 const SizedBox(height: 15),
-                _buildDateField("Date (Optional)", _dateController),
+                _buildDateField(_texts.dateLabel, _dateController),
                 const SizedBox(height: 25),
                 ElevatedButton(
                   onPressed: _isFetchingWeather ? null : _getWeatherProbability,
@@ -437,9 +468,9 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
                             strokeWidth: 3,
                           ),
                         )
-                      : const Text(
-                          "Check Forecast",
-                          style: TextStyle(
+                      : Text(
+                          _texts.checkForecast,
+                          style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w600,
                           ),
@@ -463,7 +494,7 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
                     children: [
                       Text(
                         _weatherProbabilityData != null
-                            ? '${_weatherProbabilityData!.temperature.toStringAsFixed(1)}°C'
+                            ? '${_texts.formatNumber(_weatherProbabilityData!.temperature)}°C'
                             : '--°C',
                         style: const TextStyle(
                           fontSize: 48,
@@ -475,7 +506,7 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
                       Text(
                         _selectedCity != null && _selectedState != null
                             ? "${_selectedCity!}, ${_selectedState!["name"]!}"
-                            : 'Enter a location',
+                            : _texts.enterLocation,
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w500,
@@ -483,11 +514,11 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
                         ),
                       ),
                       if (_weatherProbabilityData != null &&
-                          _displayDate.isNotEmpty)
+                          _displayDate != null)
                         Padding(
                           padding: const EdgeInsets.only(top: 4.0),
                           child: Text(
-                            _displayDate,
+                            _texts.formatDate(_displayDate!),
                             style: const TextStyle(
                               fontSize: 14,
                               color: Color(0xFF95A5A6),
@@ -517,9 +548,9 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              "Historical Summary",
-                              style: TextStyle(
+                            Text(
+                              _texts.historicalSummary,
+                              style: const TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
                                 color: Color(0xFF2C3E50),
@@ -528,7 +559,7 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
                             const SizedBox(height: 8),
                             Text(
                               _weatherProbabilityData?.message ??
-                                  'Waiting for data...',
+                                  _texts.waitingForData,
                               style: const TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w500,
@@ -561,9 +592,9 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            "Additional Details",
-                            style: TextStyle(
+                          Text(
+                            _texts.additionalDetails,
+                            style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
                               color: Color(0xFF2C3E50),
@@ -573,32 +604,32 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
                           _buildInfoRow(
                             Icons.air,
                             Colors.blueGrey,
-                            "Wind",
-                            '${_weatherProbabilityData!.wind.toStringAsFixed(1)} m/s',
+                            _texts.wind,
+                            '${_texts.formatNumber(_weatherProbabilityData!.wind)} m/s',
                           ),
                           _buildInfoRow(
                             Icons.water_drop_outlined,
                             Colors.lightBlue,
-                            "Precipitation",
-                            '${_weatherProbabilityData!.precip.toStringAsFixed(1)} mm/day',
+                            _texts.precipitation,
+                            '${_texts.formatNumber(_weatherProbabilityData!.precip)} ${_texts.precipitationUnit}',
                           ),
                           _buildInfoRow(
                             Icons.ac_unit,
                             Colors.cyan,
-                            "Chance of Cold",
-                            '${_weatherProbabilityData!.veryColdProbability.toStringAsFixed(1)}%',
+                            _texts.chanceOfCold,
+                            '${_texts.formatNumber(_weatherProbabilityData!.veryColdProbability)}%',
                           ),
                           _buildInfoRow(
                             Icons.local_fire_department_outlined,
                             Colors.deepOrange,
-                            "Chance of Heat",
-                            '${_weatherProbabilityData!.veryHotProbability.toStringAsFixed(1)}%',
+                            _texts.chanceOfHeat,
+                            '${_texts.formatNumber(_weatherProbabilityData!.veryHotProbability)}%',
                           ),
                           const Divider(height: 20, thickness: 1),
                           _buildInfoRow(
                             Icons.check_circle_outline,
                             Colors.green,
-                            "Data Quality",
+                            _texts.dataQuality,
                             _weatherProbabilityData!.qualityMessage,
                           ),
                         ],
@@ -607,6 +638,44 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
                   ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLanguageToggle() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        _buildLanguageButton('PT', AppLanguage.pt),
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 8),
+          child: Text('|', style: TextStyle(color: Color(0xFF2C3E50))),
+        ),
+        _buildLanguageButton('EN', AppLanguage.en),
+      ],
+    );
+  }
+
+  Widget _buildLanguageButton(String label, AppLanguage language) {
+    final isSelected = language == widget.language;
+    return Semantics(
+      selected: isSelected,
+      child: TextButton(
+        onPressed: () => _changeLanguage(language),
+        style: TextButton.styleFrom(
+          foregroundColor: const Color(0xFF2C3E50),
+          minimumSize: const Size(44, 36),
+          padding: EdgeInsets.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: isSelected ? FontWeight.bold : FontWeight.w400,
           ),
         ),
       ),
@@ -653,6 +722,7 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
 
   Widget _buildDropdown<T>({
     required String hint,
+    required IconData hintIcon,
     required T? value,
     required List<T> items,
     required void Function(T?)? onChanged,
@@ -738,7 +808,7 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
               : Padding(
                   padding: const EdgeInsets.all(12.0),
                   child: Icon(
-                    _getIconForHint(hint),
+                    hintIcon,
                     color: onChanged != null
                         ? const Color(0xFF4A90E2)
                         : Colors.grey.shade400,
@@ -781,19 +851,6 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
         ),
       ),
     );
-  }
-
-  IconData _getIconForHint(String hint) {
-    switch (hint.toLowerCase()) {
-      case 'country':
-        return Icons.public_rounded;
-      case 'state':
-        return Icons.location_on_rounded;
-      case 'city':
-        return Icons.location_city_rounded;
-      default:
-        return Icons.arrow_drop_down_rounded;
-    }
   }
 
   Widget _buildDateField(String label, TextEditingController controller) {
@@ -868,7 +925,7 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
         keyboardType: TextInputType.number,
         inputFormatters: [
           FilteringTextInputFormatter.digitsOnly,
-          DateTextFormatter(),
+          DateTextFormatter(dayFirst: _texts.dayFirst),
         ],
       ),
     );

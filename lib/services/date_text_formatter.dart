@@ -1,6 +1,11 @@
 import 'package:flutter/services.dart';
 
 class DateTextFormatter extends TextInputFormatter {
+  /// true: DD/MM/AAAA. false: YYYY/MM/DD.
+  final bool dayFirst;
+
+  DateTextFormatter({required this.dayFirst});
+
   @override
   TextEditingValue formatEditUpdate(
     TextEditingValue oldValue,
@@ -16,13 +21,17 @@ class DateTextFormatter extends TextInputFormatter {
         ? newText.substring(0, 8)
         : newText;
 
+    // Posições das barras: depois de DD e MM, ou depois de YYYY e MM.
+    final firstSlash = dayFirst ? 2 : 4;
+    final secondSlash = dayFirst ? 4 : 6;
+
     var formattedText = '';
-    if (truncatedText.length > 6) {
+    if (truncatedText.length > secondSlash) {
       formattedText =
-          '${truncatedText.substring(0, 4)}/${truncatedText.substring(4, 6)}/${truncatedText.substring(6)}';
-    } else if (truncatedText.length > 4) {
+          '${truncatedText.substring(0, firstSlash)}/${truncatedText.substring(firstSlash, secondSlash)}/${truncatedText.substring(secondSlash)}';
+    } else if (truncatedText.length > firstSlash) {
       formattedText =
-          '${truncatedText.substring(0, 4)}/${truncatedText.substring(4)}';
+          '${truncatedText.substring(0, firstSlash)}/${truncatedText.substring(firstSlash)}';
     } else {
       formattedText = truncatedText;
     }

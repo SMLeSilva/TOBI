@@ -2,14 +2,55 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:tob/app_texts.dart';
 import 'package:tob/main.dart';
 
 void main() {
   testWidgets('mostra o formulário e o resultado vazio', (tester) async {
-    await tester.pumpWidget(const WeatherForecastApp());
+    await tester.pumpWidget(
+      const WeatherForecastApp(initialLanguage: AppLanguage.en),
+    );
 
     expect(find.byType(TextFormField), findsOneWidget);
     expect(find.byType(ElevatedButton), findsOneWidget);
     expect(find.text('--°C'), findsOneWidget);
+  });
+
+  testWidgets('troca o idioma e converte a data digitada', (tester) async {
+    await tester.pumpWidget(
+      const WeatherForecastApp(initialLanguage: AppLanguage.pt),
+    );
+    expect(find.text('Ver previsão'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField), '14052026');
+    expect(find.text('14/05/2026'), findsOneWidget);
+
+    await tester.tap(find.text('EN'));
+    await tester.pump();
+    expect(find.text('Check Forecast'), findsOneWidget);
+    expect(find.text('2026/05/14'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField), '202605');
+    await tester.tap(find.text('PT'));
+    await tester.pump();
+    expect(find.text('2026/05'), findsNothing);
+  });
+
+  test('detecta o idioma do sistema', () {
+    expect(AppLanguage.fromLocale(const Locale('pt', 'BR')), AppLanguage.pt);
+    expect(AppLanguage.fromLocale(const Locale('en', 'US')), AppLanguage.en);
+    expect(AppLanguage.fromLocale(const Locale('es')), AppLanguage.en);
+  });
+
+  test('valida datas e formata números em cada idioma', () {
+    final pt = AppTexts.of(AppLanguage.pt);
+    final en = AppTexts.of(AppLanguage.en);
+
+    expect(pt.parseDate('14/05/2026'), DateTime(2026, 5, 14));
+    expect(en.parseDate('2026/05/14'), DateTime(2026, 5, 14));
+    expect(pt.parseDate('31/02/2026'), isNull);
+    expect(pt.parseDate('2026/05/14'), isNull);
+    expect(pt.formatNumber(23.45), '23,4');
+    expect(en.formatNumber(-1.26), '-1.3');
   });
 }
