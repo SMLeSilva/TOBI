@@ -6,13 +6,17 @@ import 'package:tob/weather_service.dart';
 
 import 'app_texts.dart';
 import 'services/date_text_formatter.dart';
+import 'services/language_storage.dart';
 import 'services/location_service.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final systemLocale = WidgetsBinding.instance.platformDispatcher.locale;
+  final savedLanguage = await LanguageStorage().load();
   runApp(
-    WeatherForecastApp(initialLanguage: AppLanguage.fromLocale(systemLocale)),
+    WeatherForecastApp(
+      initialLanguage: savedLanguage ?? AppLanguage.fromLocale(systemLocale),
+    ),
   );
 }
 
@@ -30,6 +34,7 @@ class _WeatherForecastAppState extends State<WeatherForecastApp> {
 
   void _changeLanguage(AppLanguage language) {
     setState(() => _language = language);
+    LanguageStorage().save(language);
   }
 
   @override

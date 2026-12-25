@@ -1,11 +1,15 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:tob/app_texts.dart';
 import 'package:tob/main.dart';
+import 'package:tob/services/language_storage.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets('mostra o formulário e o resultado vazio', (tester) async {
     await tester.pumpWidget(
       const WeatherForecastApp(initialLanguage: AppLanguage.en),
@@ -34,6 +38,17 @@ void main() {
     await tester.tap(find.text('PT'));
     await tester.pump();
     expect(find.text('2026/05'), findsNothing);
+  });
+
+  testWidgets('salva o idioma escolhido', (tester) async {
+    await tester.pumpWidget(
+      const WeatherForecastApp(initialLanguage: AppLanguage.en),
+    );
+    expect(await LanguageStorage().load(), isNull);
+
+    await tester.tap(find.text('PT'));
+    await tester.pump();
+    expect(await LanguageStorage().load(), AppLanguage.pt);
   });
 
   test('detecta o idioma do sistema', () {
