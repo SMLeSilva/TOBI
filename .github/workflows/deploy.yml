@@ -26,7 +26,7 @@ jobs:
       - name: Build web
         run: |
           flutter pub get
-          flutter build web --release --base-href /TOBI-app/
+          flutter build web --release --base-href /TOBI/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
