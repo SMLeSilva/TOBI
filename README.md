@@ -1,6 +1,6 @@
 # TOBI — Temperature, Observation & Behavior Index
 
-**Demo:** https://smlesilva.github.io/TOBI-app/
+**Demo:** https://smlesilva.github.io/TOBI/
 **APK:** https://github.com/Pedr0bert/TOBI/releases/download/app/TOBI.1.apk
 
 Projeto do **Team BOREALIS** para o **NASA Space Apps Challenge 2025**, no desafio
