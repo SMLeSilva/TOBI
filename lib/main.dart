@@ -12,6 +12,10 @@ import 'services/location_service.dart';
 /// Largura máxima do conteúdo em telas largas.
 const double _maxContentWidth = 640;
 
+/// A partir desta largura, formulário e resultado ficam lado a lado.
+const double _twoColumnsBreakpoint = 1000;
+const double _maxTwoColumnsWidth = 1100;
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final systemLocale = WidgetsBinding.instance.platformDispatcher.locale;
@@ -367,319 +371,345 @@ class _WeatherForecastScreenState extends State<WeatherForecastScreen> {
             colors: [Color(0xFFB3D9FF), Color(0xFF87CEEB)],
           ),
         ),
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: const EdgeInsets.only(left: 20, right: 20, bottom: 40),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: _maxContentWidth),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(height: 80, child: _buildLanguageToggle()),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final twoColumns = constraints.maxWidth >= _twoColumnsBreakpoint;
+            return SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 20, right: 20, bottom: 40),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: twoColumns
+                          ? _maxTwoColumnsWidth
+                          : _maxContentWidth,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: Text(
-                            _texts.screenTitle,
-                            style: const TextStyle(
-                              fontSize: 36,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF2C3E50),
-                            ),
-                          ),
-                        ),
-                        Container(
-                          width: 80,
-                          height: 80,
-                          decoration: const BoxDecoration(
-                            color: Colors.yellow,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.wb_sunny,
-                            size: 50,
-                            color: Colors.orange,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 30),
-                    _buildDropdown<Map<String, String>>(
-                      hint: _texts.country,
-                      hintIcon: Icons.public_rounded,
-                      value: _selectedCountry,
-                      items: _countries,
-                      onChanged: (value) {
-                        if (value == null) return;
-                        setState(() {
-                          _selectedCountry = value;
-                        });
-                        _loadStates(value['iso2']!);
-                      },
-                      isLoading: _isLoadingCountries,
-                      itemBuilder: (item) => DropdownMenuItem(
-                        value: item,
-                        child: Text(item['name']!),
-                      ),
-                    ),
-                    const SizedBox(height: 15),
-                    _buildDropdown<Map<String, String>>(
-                      hint: _texts.state,
-                      hintIcon: Icons.location_on_rounded,
-                      value: _selectedState,
-                      items: _states,
-                      onChanged: _selectedCountry == null
-                          ? null
-                          : (value) {
-                              if (value == null) return;
-                              setState(() {
-                                _selectedState = value;
-                              });
-                              _loadCities(
-                                _selectedCountry!['iso2']!,
-                                value['iso2']!,
-                              );
-                            },
-                      isLoading: _isLoadingStates,
-                      itemBuilder: (item) => DropdownMenuItem(
-                        value: item,
-                        child: Text(item['name']!),
-                      ),
-                    ),
-                    const SizedBox(height: 15),
-                    _buildDropdown<String>(
-                      hint: _texts.city,
-                      hintIcon: Icons.location_city_rounded,
-                      value: _selectedCity,
-                      items: _cities,
-                      onChanged: _selectedState == null
-                          ? null
-                          : (value) {
-                              if (value == null) return;
-                              setState(() {
-                                _selectedCity = value;
-                              });
-                            },
-                      isLoading: _isLoadingCities,
-                      itemBuilder: (item) =>
-                          DropdownMenuItem(value: item, child: Text(item)),
-                    ),
-                    const SizedBox(height: 15),
-                    _buildDateField(_texts.dateLabel, _dateController),
-                    const SizedBox(height: 25),
-                    ElevatedButton(
-                      onPressed: _isFetchingWeather
-                          ? null
-                          : _getWeatherProbability,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF4A90E2),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(25),
-                        ),
-                      ),
-                      child: _isFetchingWeather
-                          ? const SizedBox(
-                              height: 22,
-                              width: 22,
-                              child: CircularProgressIndicator(
-                                color: Colors.white,
-                                strokeWidth: 3,
-                              ),
-                            )
-                          : Text(
-                              _texts.checkForecast,
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                    ),
-                    const SizedBox(height: 25),
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: const Color.fromRGBO(255, 255, 255, 0.9),
-                        borderRadius: BorderRadius.circular(20),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color.fromRGBO(0, 0, 0, 0.1),
-                            blurRadius: 10,
-                            offset: const Offset(0, 5),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        children: [
-                          Text(
-                            _weatherProbabilityData != null
-                                ? '${_texts.formatNumber(_weatherProbabilityData!.temperature)}°C'
-                                : '--°C',
-                            style: const TextStyle(
-                              fontSize: 48,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF2C3E50),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            _selectedCity != null && _selectedState != null
-                                ? "${_selectedCity!}, ${_selectedState!["name"]!}"
-                                : _texts.enterLocation,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w500,
-                              color: Color(0xFF7F8C8D),
-                            ),
-                          ),
-                          if (_weatherProbabilityData != null &&
-                              _displayDate != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 4.0),
-                              child: Text(
-                                _texts.formatDate(_displayDate!),
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  color: Color(0xFF95A5A6),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 15),
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: const Color.fromRGBO(255, 255, 255, 0.9),
-                        borderRadius: BorderRadius.circular(20),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black12,
-                            blurRadius: 10,
-                            offset: const Offset(0, 5),
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _texts.historicalSummary,
-                                  style: const TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF2C3E50),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  _weatherProbabilityData?.message ??
-                                      _texts.waitingForData,
-                                  style: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w500,
-                                    color: Color(0xFF7F8C8D),
-                                    height: 1.5,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (_weatherProbabilityData != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 15.0),
-                        child: Container(
-                          padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            color: const Color.fromRGBO(255, 255, 255, 0.9),
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black12,
-                                blurRadius: 10,
-                                offset: const Offset(0, 5),
-                              ),
-                            ],
-                          ),
-                          child: Column(
+                        SizedBox(height: 80, child: _buildLanguageToggle()),
+                        if (twoColumns)
+                          Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                _texts.additionalDetails,
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF2C3E50),
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              _buildInfoRow(
-                                Icons.air,
-                                Colors.blueGrey,
-                                _texts.wind,
-                                '${_texts.formatNumber(_weatherProbabilityData!.wind)} m/s',
-                              ),
-                              _buildInfoRow(
-                                Icons.water_drop_outlined,
-                                Colors.lightBlue,
-                                _texts.precipitation,
-                                '${_texts.formatNumber(_weatherProbabilityData!.precip)} ${_texts.precipitationUnit}',
-                              ),
-                              _buildInfoRow(
-                                Icons.ac_unit,
-                                Colors.cyan,
-                                _texts.chanceOfCold,
-                                '${_texts.formatNumber(_weatherProbabilityData!.veryColdProbability)}%',
-                              ),
-                              _buildInfoRow(
-                                Icons.local_fire_department_outlined,
-                                Colors.deepOrange,
-                                _texts.chanceOfHeat,
-                                '${_texts.formatNumber(_weatherProbabilityData!.veryHotProbability)}%',
-                              ),
-                              const Divider(height: 20, thickness: 1),
-                              _buildInfoRow(
-                                Icons.check_circle_outline,
-                                Colors.green,
-                                _texts.dataQuality,
-                                _weatherProbabilityData!.qualityMessage,
-                              ),
+                              Expanded(child: _buildForm()),
+                              const SizedBox(width: 40),
+                              Expanded(child: _buildResults()),
                             ],
-                          ),
-                        ),
-                      ),
-                  ],
+                          )
+                        else ...[
+                          _buildForm(),
+                          const SizedBox(height: 25),
+                          _buildResults(),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
+            );
+          },
         ),
       ),
     );
   }
 
-  Widget _buildLanguageToggle() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      crossAxisAlignment: CrossAxisAlignment.end,
+  Widget _buildForm() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildLanguageButton('PT', AppLanguage.pt),
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 8),
-          child: Text('|', style: TextStyle(color: Color(0xFF2C3E50))),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                _texts.screenTitle,
+                style: const TextStyle(
+                  fontSize: 36,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF2C3E50),
+                ),
+              ),
+            ),
+            Container(
+              width: 80,
+              height: 80,
+              decoration: const BoxDecoration(
+                color: Colors.yellow,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.wb_sunny, size: 50, color: Colors.orange),
+            ),
+          ],
         ),
-        _buildLanguageButton('EN', AppLanguage.en),
+        const SizedBox(height: 30),
+        _buildDropdown<Map<String, String>>(
+          hint: _texts.country,
+          hintIcon: Icons.public_rounded,
+          value: _selectedCountry,
+          items: _countries,
+          onChanged: (value) {
+            if (value == null) return;
+            setState(() {
+              _selectedCountry = value;
+            });
+            _loadStates(value['iso2']!);
+          },
+          isLoading: _isLoadingCountries,
+          itemBuilder: (item) =>
+              DropdownMenuItem(value: item, child: Text(item['name']!)),
+        ),
+        const SizedBox(height: 15),
+        _buildDropdown<Map<String, String>>(
+          hint: _texts.state,
+          hintIcon: Icons.location_on_rounded,
+          value: _selectedState,
+          items: _states,
+          onChanged: _selectedCountry == null
+              ? null
+              : (value) {
+                  if (value == null) return;
+                  setState(() {
+                    _selectedState = value;
+                  });
+                  _loadCities(_selectedCountry!['iso2']!, value['iso2']!);
+                },
+          isLoading: _isLoadingStates,
+          itemBuilder: (item) =>
+              DropdownMenuItem(value: item, child: Text(item['name']!)),
+        ),
+        const SizedBox(height: 15),
+        _buildDropdown<String>(
+          hint: _texts.city,
+          hintIcon: Icons.location_city_rounded,
+          value: _selectedCity,
+          items: _cities,
+          onChanged: _selectedState == null
+              ? null
+              : (value) {
+                  if (value == null) return;
+                  setState(() {
+                    _selectedCity = value;
+                  });
+                },
+          isLoading: _isLoadingCities,
+          itemBuilder: (item) =>
+              DropdownMenuItem(value: item, child: Text(item)),
+        ),
+        const SizedBox(height: 15),
+        _buildDateField(_texts.dateLabel, _dateController),
+        const SizedBox(height: 25),
+        ElevatedButton(
+          onPressed: _isFetchingWeather ? null : _getWeatherProbability,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF4A90E2),
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 15),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(25),
+            ),
+          ),
+          child: _isFetchingWeather
+              ? const SizedBox(
+                  height: 22,
+                  width: 22,
+                  child: CircularProgressIndicator(
+                    color: Colors.white,
+                    strokeWidth: 3,
+                  ),
+                )
+              : Text(
+                  _texts.checkForecast,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+        ),
       ],
+    );
+  }
+
+  Widget _buildResults() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: const Color.fromRGBO(255, 255, 255, 0.9),
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: const Color.fromRGBO(0, 0, 0, 0.1),
+                blurRadius: 10,
+                offset: const Offset(0, 5),
+              ),
+            ],
+          ),
+          child: Column(
+            children: [
+              Text(
+                _weatherProbabilityData != null
+                    ? '${_texts.formatNumber(_weatherProbabilityData!.temperature)}°C'
+                    : '--°C',
+                style: const TextStyle(
+                  fontSize: 48,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF2C3E50),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                _selectedCity != null && _selectedState != null
+                    ? "${_selectedCity!}, ${_selectedState!["name"]!}"
+                    : _texts.enterLocation,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  color: Color(0xFF7F8C8D),
+                ),
+              ),
+              if (_weatherProbabilityData != null && _displayDate != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4.0),
+                  child: Text(
+                    _texts.formatDate(_displayDate!),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: Color(0xFF95A5A6),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 15),
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: const Color.fromRGBO(255, 255, 255, 0.9),
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black12,
+                blurRadius: 10,
+                offset: const Offset(0, 5),
+              ),
+            ],
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _texts.historicalSummary,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF2C3E50),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      _weatherProbabilityData?.message ?? _texts.waitingForData,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xFF7F8C8D),
+                        height: 1.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (_weatherProbabilityData != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 15.0),
+            child: Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: const Color.fromRGBO(255, 255, 255, 0.9),
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black12,
+                    blurRadius: 10,
+                    offset: const Offset(0, 5),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _texts.additionalDetails,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF2C3E50),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _buildInfoRow(
+                    Icons.air,
+                    Colors.blueGrey,
+                    _texts.wind,
+                    '${_texts.formatNumber(_weatherProbabilityData!.wind)} m/s',
+                  ),
+                  _buildInfoRow(
+                    Icons.water_drop_outlined,
+                    Colors.lightBlue,
+                    _texts.precipitation,
+                    '${_texts.formatNumber(_weatherProbabilityData!.precip)} ${_texts.precipitationUnit}',
+                  ),
+                  _buildInfoRow(
+                    Icons.ac_unit,
+                    Colors.cyan,
+                    _texts.chanceOfCold,
+                    '${_texts.formatNumber(_weatherProbabilityData!.veryColdProbability)}%',
+                  ),
+                  _buildInfoRow(
+                    Icons.local_fire_department_outlined,
+                    Colors.deepOrange,
+                    _texts.chanceOfHeat,
+                    '${_texts.formatNumber(_weatherProbabilityData!.veryHotProbability)}%',
+                  ),
+                  const Divider(height: 20, thickness: 1),
+                  _buildInfoRow(
+                    Icons.check_circle_outline,
+                    Colors.green,
+                    _texts.dataQuality,
+                    _weatherProbabilityData!.qualityMessage,
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildLanguageToggle() {
+    return Container(
+      alignment: Alignment.bottomRight,
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildLanguageButton('PT', AppLanguage.pt),
+          const Text(
+            '|',
+            style: TextStyle(fontSize: 14, color: Color(0xFF2C3E50)),
+          ),
+          _buildLanguageButton('EN', AppLanguage.en),
+        ],
+      ),
     );
   }
 

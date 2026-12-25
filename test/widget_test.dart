@@ -51,6 +51,36 @@ void main() {
     expect(await LanguageStorage().load(), AppLanguage.pt);
   });
 
+  testWidgets('usa duas colunas só em telas largas', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    Future<(Rect, Rect)> layoutAt(double width) async {
+      tester.view.physicalSize = Size(width, 900);
+      await tester.pumpWidget(
+        const WeatherForecastApp(initialLanguage: AppLanguage.pt),
+      );
+      await tester.pump();
+      return (
+        tester.getRect(find.byType(ElevatedButton)),
+        tester.getRect(find.text('--°C')),
+      );
+    }
+
+    final (phoneButton, phoneResult) = await layoutAt(390);
+    expect(phoneButton.width, 350);
+    expect(phoneResult.top, greaterThan(phoneButton.bottom));
+
+    final (tabletButton, tabletResult) = await layoutAt(900);
+    expect(tabletButton.width, 640);
+    expect(tabletButton.center.dx, 450);
+    expect(tabletResult.top, greaterThan(tabletButton.bottom));
+
+    final (desktopButton, desktopResult) = await layoutAt(1920);
+    expect(desktopButton.width, 530);
+    expect(desktopResult.left, greaterThan(desktopButton.right));
+  });
+
   test('detecta o idioma do sistema', () {
     expect(AppLanguage.fromLocale(const Locale('pt', 'BR')), AppLanguage.pt);
     expect(AppLanguage.fromLocale(const Locale('en', 'US')), AppLanguage.en);
